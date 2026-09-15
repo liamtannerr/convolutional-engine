@@ -1,10 +1,12 @@
-#include "convolution.h"
+#include "convolutional_engine/convolution.h"
 
 #include <cuda_runtime.h>
 
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+namespace convolutional_engine {
 
 namespace {
 
@@ -145,3 +147,5 @@ Image2D conv2dCuda(const Image2D& input, const Image2D& kernel) {
 
     return output;
 }
+
+}  // namespace convolutional_engine

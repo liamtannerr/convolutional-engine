@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+if(@CONVOLUTION_BUILT_WITH_CUDA@)
+    include(CMakeFindDependencyMacro)
+    find_dependency(CUDAToolkit)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/ConvolutionalEngineTargets.cmake")
+
+check_required_components(ConvolutionalEngine)

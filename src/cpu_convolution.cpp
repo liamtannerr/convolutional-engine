@@ -1,6 +1,8 @@
-#include "convolution.h"
+#include "convolutional_engine/convolution.h"
 
 #include <stdexcept>
+
+namespace convolutional_engine {
 
 namespace {
 
@@ -62,3 +64,5 @@ Image2D conv2dCpu(const Image2D& input, const Image2D& kernel) {
 
     return output;
 }
+
+}  // namespace convolutional_engine

@@ -1,4 +1,4 @@
-#include "convolution.h"
+#include "convolutional_engine/convolution.h"
 
 #include <cmath>
 #include <iostream>
@@ -7,6 +7,14 @@
 #include <vector>
 
 namespace {
+
+using convolutional_engine::Image2D;
+using convolutional_engine::conv2dCpu;
+
+#ifdef CONVOLUTION_HAS_CUDA
+using convolutional_engine::conv2dCuda;
+using convolutional_engine::isCudaAvailable;
+#endif
 
 void expectValuesNear(
     const std::vector<float>& actual,
@@ -86,10 +94,12 @@ int main() {
         testIdentityKernel();
         testZeroPadding();
         testKernelIsNotFlipped();
-        std::cout << "All convolution tests passed.\n";
+        std::cout << "CPU convolution tests passed.\n";
 
 #ifdef CONVOLUTION_HAS_CUDA
-        if (!isCudaAvailable()) {
+        if (isCudaAvailable()) {
+            std::cout << "CUDA convolution tests passed.\n";
+        } else {
             std::cout << "CUDA tests skipped: no CUDA device is available.\n";
         }
 #else
