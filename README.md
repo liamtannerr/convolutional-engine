@@ -1,35 +1,54 @@
 # CUDA Convolution Engine
 
-A modular C++/CUDA library for high-performance image filtering. This project demonstrates the transition from standard CPU-based image manipulation to a massively parallel GPU-accelerated pipeline.
+A small convolution library built to learn how a CPU implementation maps to
+CUDA. The current milestone intentionally supports only single-channel,
+32-bit floating-point images, odd-sized kernels, stride 1, and zero padding.
 
-## Current Project Status
-The project is currently in the Performance Benchmarking phase. The architecture focuses on decoupling high-level C++ application logic from low-level CUDA hardware execution.
+The operation is cross-correlation, which is the convention used by PyTorch
+`conv2d` and OpenCV `filter2D`: the kernel is not flipped.
 
-### Completed
-* **Architectural Scaffolding**: Established professional C++ filesystem and Public API (ConvolutionalEngine.h).
-* **Build System**: Implemented a unified Makefile for multi-stage compilation using nvcc and g++.
-* **Phase 1 (Infrastructure & Grayscale)**: Implemented host-to-device memory orchestration and a pointwise luminosity kernel.
-* **Phase 2 (Naive Convolution)**: Developed a 2D stencil kernel utilizing a one-thread-per-pixel mapping strategy.
-* **Phase 3 (Tiled Optimization)**: Implemented Shared Memory (SRAM) tiling with halo/apron loading to reduce global memory bottlenecks and maximize cache hits.
+## Current structure
 
-### In Progress / Pending
-* **Phase 4 (Performance Benchmarking)**: Adding high-resolution timers to compare GPU throughput vs. CPU execution across different kernel sizes.
+- `include/convolution.h` defines the small public API and the `Image2D` type.
+- `src/cpu_convolution.cpp` is the readable CPU reference implementation.
+- `src/convolution.cu` contains the naive CUDA kernel and its host wrapper.
+- `tests/test_convolution.cpp` contains hand-calculated correctness tests.
+- `legacy/` contains the original image engine and demo. It is preserved for
+  reference but is not part of the new build.
+- `third_party/` contains the image-loading headers used only by the legacy demo.
 
-## File Breakdown
-* **include/ConvolutionalEngine.h**: The Public API. Uses Object-Oriented patterns to hide VRAM management from the user.
-* **src/main.cpp**: The Driver. Handles CLI arguments and orchestrates library calls.
-* **src/ConvolutionalEngine.cu**: The Implementation. Contains CUDA kernels, shared memory logic, and VRAM management.
-* **Makefile**: Automates the compilation and linking of CUDA and C++ source files.
+## How a CUDA call works
 
-## Engineering Highlights
-* **RAII Management**: Class Destructors ensure deterministic cudaFree calls, preventing VRAM leaks during long-running tasks.
-* **Shared Memory Tiling**: Optimized data reuse by loading image tiles into SRAM, reducing redundant global memory accesses.
-* **2D Thread Mapping**: Configured 16x16 block dimensions to maximize occupancy on NVIDIA hardware.
-* **Type Safety**: Utilizing static_cast and explicit floating-point literals (0.0f) to optimize for 32-bit hardware execution units.
+`conv2dCuda` is ordinary C++ code running on the CPU. It performs six steps:
 
+1. Allocate GPU memory.
+2. Copy the input and kernel to the GPU.
+3. Launch `conv2dKernel`, with one CUDA thread per output pixel.
+4. Check for errors and wait for the kernel to finish.
+5. Copy the result back to the CPU.
+6. Free the GPU memory.
 
+This surrounding CPU function is commonly called a host wrapper. Allocation
+and copying happen on every call for now because that is easier to understand.
+Reusable GPU buffers can be introduced later as an optimization.
 
-## Engineering Highlights
-* **RAII Management**: Class Destructors ensure deterministic cudaFree calls, preventing VRAM leaks during long-running tasks (critical for robotics/AUVIC).
-* **2D Thread Mapping**: Optimized 16x16 block configurations to maximize occupancy on NVIDIA T4 and Jetson hardware.
-* **Type Safety**: Utilizing static_cast and explicit floating-point literals (0.0f) to optimize for 32-bit hardware execution units.
+## Build and test
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+CUDA is built automatically when CMake finds a CUDA compiler. Without CUDA,
+the CPU implementation and tests still build, and the test executable reports
+that its CUDA comparisons were skipped.
+
+## Planned progression
+
+1. Validate this naive CUDA implementation on an NVIDIA machine.
+2. Add multiple input and output channels.
+3. Compare results with PyTorch through a small Python interface.
+4. Add stride and dilation one at a time.
+5. Reintroduce shared-memory tiling as a measured optimization.
+6. Add depthwise, pointwise, and transposed convolution.
