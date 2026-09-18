@@ -3,28 +3,37 @@
 #include <iostream>
 
 int main() {
-    const convolutional_engine::Image2D input{
-        3,
-        3,
-        {1, 2, 3,
-         4, 5, 6,
-         7, 8, 9}
+    const convolutional_engine::Tensor3D input{
+        2,
+        2,
+        2,
+        {1, 2,
+         3, 4,
+
+         10, 20,
+         30, 40}
     };
 
-    const convolutional_engine::Image2D edgeKernel{
-        3,
-        3,
-        {-1, -1, -1,
-         -1,  8, -1,
-         -1, -1, -1}
+    const convolutional_engine::FilterBank filters{
+        2,
+        2,
+        1,
+        1,
+        {2.0f, 0.5f,
+         -1.0f, 1.0f}
     };
 
-    const auto output = convolutional_engine::conv2dCpu(input, edgeKernel);
+    const auto output = convolutional_engine::conv2dCpu(input, filters);
 
-    for (int row = 0; row < output.height; ++row) {
-        for (int column = 0; column < output.width; ++column) {
-            std::cout << output.values[row * output.width + column] << ' ';
+    for (int channel = 0; channel < output.channels; ++channel) {
+        std::cout << "output channel " << channel << ":\n";
+        for (int row = 0; row < output.height; ++row) {
+            for (int column = 0; column < output.width; ++column) {
+                const int index =
+                    (channel * output.height + row) * output.width + column;
+                std::cout << output.values[index] << ' ';
+            }
+            std::cout << '\n';
         }
-        std::cout << '\n';
     }
 }

@@ -9,6 +9,8 @@
 namespace {
 
 using convolutional_engine::Image2D;
+using convolutional_engine::FilterBank;
+using convolutional_engine::Tensor3D;
 using convolutional_engine::conv2dCpu;
 
 #ifdef CONVOLUTION_HAS_CUDA
@@ -87,6 +89,106 @@ void testKernelIsNotFlipped() {
 #endif
 }
 
+void testMultipleInputAndOutputChannels() {
+    // CHW input: two 2x2 channels.
+    const Tensor3D input{
+        2,
+        2,
+        2,
+        {1, 2,
+         3, 4,
+
+         10, 20,
+         30, 40}
+    };
+
+    // Two 1x1 output filters in OIHW order:
+    // output 0 = 2 * input 0 + 0.5 * input 1
+    // output 1 = -1 * input 0 + 1 * input 1
+    const FilterBank filters{2, 2, 1, 1, {2.0f, 0.5f, -1.0f, 1.0f}};
+    const std::vector<float> expected{
+        7, 14,
+        21, 28,
+
+        9, 18,
+        27, 36
+    };
+
+    const Tensor3D cpuOutput = conv2dCpu(input, filters);
+    if (cpuOutput.channels != 2 ||
+        cpuOutput.height != 2 ||
+        cpuOutput.width != 2) {
+        throw std::runtime_error("CPU multi-channel output shape is incorrect");
+    }
+    expectValuesNear(cpuOutput.values, expected, "CPU multi-channel mixing");
+
+#ifdef CONVOLUTION_HAS_CUDA
+    if (isCudaAvailable()) {
+        const Tensor3D cudaOutput = conv2dCuda(input, filters);
+        expectValuesNear(cudaOutput.values,
+                         expected,
+                         "CUDA multi-channel mixing");
+        expectValuesNear(cudaOutput.values,
+                         cpuOutput.values,
+                         "multi-channel CPU/CUDA agreement");
+    }
+#endif
+}
+
+void testMultiChannelSpatialKernel() {
+    const Tensor3D input{
+        2,
+        2,
+        2,
+        {1, 2,
+         3, 4,
+
+         10, 20,
+         30, 40}
+    };
+    const FilterBank filters{
+        1,
+        2,
+        3,
+        3,
+        {1, 1, 1,
+         1, 1, 1,
+         1, 1, 1,
+
+         1, 1, 1,
+         1, 1, 1,
+         1, 1, 1}
+    };
+    const std::vector<float> expected{110, 110, 110, 110};
+
+    const Tensor3D cpuOutput = conv2dCpu(input, filters);
+    expectValuesNear(cpuOutput.values,
+                     expected,
+                     "CPU multi-channel spatial kernel");
+
+#ifdef CONVOLUTION_HAS_CUDA
+    if (isCudaAvailable()) {
+        const Tensor3D cudaOutput = conv2dCuda(input, filters);
+        expectValuesNear(cudaOutput.values,
+                         expected,
+                         "CUDA multi-channel spatial kernel");
+    }
+#endif
+}
+
+void testMismatchedChannelsAreRejected() {
+    const Tensor3D input{2, 1, 1, {1, 2}};
+    const FilterBank filters{1, 1, 1, 1, {1}};
+
+    try {
+        static_cast<void>(conv2dCpu(input, filters));
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+
+    throw std::runtime_error("mismatched input channels were not rejected");
+}
+
 }  // namespace
 
 int main() {
@@ -94,6 +196,9 @@ int main() {
         testIdentityKernel();
         testZeroPadding();
         testKernelIsNotFlipped();
+        testMultipleInputAndOutputChannels();
+        testMultiChannelSpatialKernel();
+        testMismatchedChannelsAreRejected();
         std::cout << "CPU convolution tests passed.\n";
 
 #ifdef CONVOLUTION_HAS_CUDA
